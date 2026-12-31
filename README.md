@@ -17,13 +17,26 @@ The pets are pre-rendered 3D-style sprites with soft fur and feathers, soft shad
   - the parrot flies over and pecks at a pile of seeds.
 - **Put on a show**: the pet runs through its tricks (running, barking, eating).
 - **Reminders**: "What should I remind you to do?" and "In how many minutes?". When one is due, the pet jumps, shows a speech bubble and sends a desktop notification. Reminders survive a restart.
+- **Calendar**: a month view that marks days with reminders and lists them when you click a day.
+- **Sticky notes**: coloured notes that save as you type. Closing a note puts it away; open it again from the menu, or press **Delete** to remove it. Notes left open come back when the pet restarts.
 - **Focus timer**: 25 minutes of focus and a 5-minute break, on repeat.
 - **Wellness nudges** every 45 minutes: drink water, stretch.
 - **Hunger and happiness stats**, random chatter, and a sleep mode after 10 minutes without interaction.
 - **Chase the cursor**, and **invite a friend over** for a playdate with another pet.
+- **Add your own character** from a PNG, JPG, GIF or WebP picture (see below).
 - **Small, Medium and Large** sizes, and an option to start when you log in.
 
-Right-click the pet to reach all of these. **Exit** is at the bottom of that menu.
+Right-click the pet to reach all of these. The menu and windows follow your system's light or dark mode. **Exit** is at the bottom of that menu.
+
+## Add your own character
+
+1. Right-click the pet and choose **Change pet > Add your own character...**, then pick a picture. A full-body cartoon on a plain or transparent background works best. Only the first frame of an animated GIF is used.
+2. Adjust **Remove background** until only the character is left. Use **Flip** if it faces left.
+3. Optional: pick a part (arm, leg, head or tail) and drag on the picture from where it joins the body to its tip. That part then moves on its own. Without any parts, the whole picture sways, waddles and hops.
+4. Optional: write what it says. **Greeting** is its catchphrase, and **Things it says** has separate lists for when it talks by itself, when you click it and when you pet it. Write one thing per line, up to 30 lines of 120 characters each. Emoji may not show in speech bubbles.
+5. Press **Bring it to life!**
+
+Your character stands, walks, jumps when you click it, and can be dragged, thrown, invited over as a friend and used for reminders and the focus timer. It doesn't eat, sleep, have stats or put on a show. The same menu lets you edit or remove it. Pictures are processed on your computer and never uploaded.
 
 ## Install and run
 
@@ -42,6 +55,12 @@ PyInstaller can't cross-compile, so build the Windows app on Windows and the Lin
 ```
 desktop_pet.py          entry point
 petapp/                 the app (Tkinter + Pillow), shared by both systems
+  rig.py                background removal, cutting out limbs, posing a custom character
+  custom.py             imports, saves and loads custom characters
+  editor.py             the "Add your own character" window
+  ui.py                 theme, icons, buttons and window base for everything on screen
+  menu.py               the right-click menu
+  planner.py            calendar and sticky notes
   platforms/            everything OS-specific, behind one interface
     __init__.py         picks the right backend at startup
     windows.py          Win32: layered windows, mutex, registry, winsound

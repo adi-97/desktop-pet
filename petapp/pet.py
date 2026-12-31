@@ -126,6 +126,7 @@ class Pet:
 
     def _on_press(self, e):
         self.app.touch()
+        self.app.close_menu()
         self.drag = {"ox": e.x_root - self.x, "oy": e.y_root - self.y, "sx": e.x_root, "sy": e.y_root,
                      "moved": False, "samples": [(time.time(), e.x_root, e.y_root)]}
 

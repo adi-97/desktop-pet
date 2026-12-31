@@ -16,6 +16,7 @@ sudo apt install python3 python3-pip python3-tk libx11-6 libxext6 pulseaudio-uti
 - `libx11-6` and `libxext6` draw the transparent pet window.
 - `pulseaudio-utils` provides `paplay` for sound. `pw-play` (PipeWire) or `aplay` also work.
 - `libnotify-bin` provides desktop notifications.
+- Optional: `zenity` or `kdialog` gives you your desktop's own file picker when adding a character. Without either, a plain Tk one opens.
 
 ## Run from source
 
@@ -47,7 +48,8 @@ chmod +x DesktopPet
 
 | What | Where |
 |---|---|
-| Settings, stats, pending reminders | `~/.config/DesktopPet/settings.json` |
+| Settings, stats, reminders, sticky notes | `~/.config/DesktopPet/settings.json` |
+| Your own characters | `~/.config/DesktopPet/characters/` |
 | Error log | `~/.config/DesktopPet/error.log` |
 | Single-instance lock | `~/.config/DesktopPet/instance.lock` |
 | Start at login | `~/.config/autostart/DesktopPet.desktop` |
@@ -58,6 +60,9 @@ To reset the pet, exit it and delete `~/.config/DesktopPet`.
 
 - **Transparency:** with a compositor, the pet uses a 32-bit ARGB window, giving the same soft edges and shadows as on Windows. Without one, it falls back to a hard-edged X11 shape, so edges look sharper and the ground shadow is cut off.
 - **Staying on top:** the pet re-raises itself about once a second, except while the right-click menu is open.
+- **Look:** the menu, buttons, calendar and notes are drawn by the app, so they look the same as on Windows. Title bars come from your desktop, so a sticky note's title bar isn't tinted.
+- **Dark mode:** read from the GNOME setting through `gsettings`. On desktops without it, the light theme is used.
+- **Right-click menu:** it holds the mouse and keyboard while open so that a click elsewhere closes it. It also closes on Escape or after 8 seconds without use.
 - **Speech bubbles:** they fade out only when a compositor is running. Otherwise they just disappear.
 - **Screen edges:** the pet uses the desktop's `_NET_WORKAREA`, which spans all monitors. With monitors of different sizes, the pet can wander into parts of the screen that don't exist.
 

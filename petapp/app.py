@@ -6,20 +6,25 @@ import time
 import tkinter as tk
 import traceback
 from datetime import datetime
+from pathlib import Path
 
 from . import config
 from .config import (BREAK_MIN, DISPLAY_SIZES, FOCUS_MIN, GENERIC_CHATTER, HUNGRY_LINES, MAX_REMINDER_TEXT,
                      MAX_REMINDERS, MAX_SETTINGS_BYTES, PETS, PLAYDATE_SEC, SLEEP_AFTER_SEC, TICK_MS,
                      WELLNESS_LINES, WELLNESS_MIN)
+from .custom import BAD_IMAGE, delete_character, load_characters, load_picture
+from .editor import CharacterEditor, clean_stem
 from .log import log_error
-from .menu import build_menu, refresh_menu
-from .overlays import FloatingSprite, ReminderDialog, Treat
+from .menu import PopupMenu
+from .overlays import FloatingSprite, Treat
 from .pet import Pet
+from .planner import Calendar, Notes
 from .services import Notifier, PetStats, SoundPlayer, WeatherService
 from .show import Show
 from .sprites import SpriteLibrary
+from .ui import ReminderDialog, photo
 from .util import clamp, finite, fmt_clock, fmt_duration, greeting
-from .platforms import already_running, enable_dpi_awareness, is_startup_enabled, message_box, set_startup, work_area_at
+from .platforms import already_running, enable_dpi_awareness, is_startup_enabled, message_box, pick_file, set_startup, work_area_at
 
 FLAGS = {"gravity": True, "chase": False, "wellness": False, "sound": True}
 
@@ -32,6 +37,7 @@ class App:
         self.root.report_callback_exception = self._report
         self.scale = max(1.0, self.root.winfo_fpixels("1i") / 96)
         self.quitting, self._last_error = False, ""
+        load_characters()
         data = self._load_settings()
         now = time.time()
         self.first_run = not data
@@ -44,11 +50,12 @@ class App:
         self.sound.enabled = self.flag("sound")
         self.weather = WeatherService(self.results)
         saved = data.get("stats") if isinstance(data.get("stats"), dict) else {}
-        self.stats = {k: PetStats.from_dict(saved.get(k)) for k in PETS}
+        self.stats = {k: PetStats.from_dict(saved.get(k)) for k, spec in PETS.items() if not spec.home}
         for stats in self.stats.values():
             stats.decay(clamp((now - finite(data.get("saved_at"), now)) / 60, 0, 24 * 60))
         self.reminders = self._load_reminders(data, now)
-        self.focus = self.playdate = self.friend = self.treat = self.dialog = self.show = None
+        self.focus = self.playdate = self.friend = self.treat = self.dialog = self.show = self.editor = self.menu = self.calendar = None
+        self.choosing = False
         self.last_interaction = self._last_decay = self._last_save = now
         self.next_chatter, self.next_wellness, self.wellness_index = now + random.uniform(90, 240), now + WELLNESS_MIN * 60, 0
         box = self.sprites.pet(PETS[key], self.size).box
@@ -57,7 +64,9 @@ class App:
             area = self.work_area_at(self.root.winfo_screenwidth() / 2, self.root.winfo_screenheight() / 2)
             x, y = area.right - box[2] - 80, area.bottom - box[3]
         self.pet = Pet(self, key, x, y)
-        self.menu = build_menu(self)
+        self._use_face()
+        self.notes = Notes(self, data.get("notes"))
+        self.notes.restore()
         self._loop(TICK_MS, self._tick)
         self._loop(1000, self._slow_tick)
         self.root.after(700, lambda: self.react(self.pet, f"{self.pet.spec.word} {greeting()}"
@@ -80,7 +89,7 @@ class App:
         for r in (data.get("reminders") if isinstance(data.get("reminders"), list) else [])[:MAX_REMINDERS * 2]:
             due, rid = (finite(r.get("due")), finite(r.get("id"))) if isinstance(r, dict) else (None, None)
             if due is not None and rid is not None and isinstance(r.get("text"), str) and len(reminders) < MAX_REMINDERS:
-                reminders.append({"id": int(rid), "text": r["text"][:MAX_REMINDER_TEXT], "due": due})
+                reminders.append({"id": int(rid), "text": r["text"][:MAX_REMINDER_TEXT], "due": min(due, 4e9)})
         for i, r in enumerate(reminders):
             if r["due"] < now:
                 r["missed"], r["due"] = True, now + 4 + i
@@ -89,7 +98,7 @@ class App:
     def save(self):
         self._last_save = time.time()
         data = {"pet": self.pet.key, "x": int(self.pet.x), "y": int(self.pet.y), "size": self.size,
-                **{k: v.get() for k, v in self.flags.items()}, "reminders": self.reminders, "saved_at": time.time(),
+                **{k: v.get() for k, v in self.flags.items()}, "reminders": self.reminders, "saved_at": time.time(), "notes": self.notes.saved(),
                 "stats": {k: {"food": round(s.food, 1), "happy": round(s.happy, 1)} for k, s in self.stats.items()}}
         try:
             config.DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -98,6 +107,12 @@ class App:
             os.replace(tmp, config.SETTINGS_FILE)
         except OSError as e:
             log_error(f"Could not save settings: {e!r}")
+
+    def _use_face(self):
+        face = self.pet.sprites.frames["idle"][1][0].image.crop(self.pet.box)
+        face.thumbnail((64, 64))
+        self.face = photo(face)
+        self.root.iconphoto(True, self.face)
 
     def run(self):
         self.root.mainloop()
@@ -165,7 +180,7 @@ class App:
         self.last_interaction = time.time()
 
     def stats_for(self, pet):
-        return self.stats[pet.key]
+        return self.stats.get(pet.key) or PetStats()
 
     def speed_factor(self, pet):
         stats = self.stats_for(pet)
@@ -176,7 +191,7 @@ class App:
 
     def should_sleep(self, now):
         hour = datetime.now().hour
-        return not (self.focus or self.playdate or self.treat or self.show) and (
+        return not (self.pet.spec.home or self.focus or self.playdate or self.treat or self.show) and (
             now - self.last_interaction > SLEEP_AFTER_SEC or ((hour >= 23 or hour < 6) and random.random() < 0.25))
 
     def rouse(self, pet=None):
@@ -203,11 +218,13 @@ class App:
 
     def show_menu(self, event):
         self.touch()
-        refresh_menu(self)
-        try:
-            self.menu.tk_popup(event.x_root, event.y_root)
-        finally:
-            self.menu.grab_release()
+        self.close_menu()
+        self.menu = PopupMenu(self, event.x_root, event.y_root)
+
+    def close_menu(self):
+        if self.menu:
+            self.menu.close()
+            self.menu = None
 
     def on_toggle(self):
         self.touch()
@@ -233,8 +250,8 @@ class App:
         self.next_chatter = now + random.uniform(150, 420)
         if pet.state in ("idle", "walk") and not (pet.bubble.visible or self.focus_phase() == "focus" or self.playdate or self.show):
             roll = random.random()
-            pool = HUNGRY_LINES if self.stats_for(pet).food < 25 else pet.spec.facts if roll < 0.5 else GENERIC_CHATTER
-            pet.say(greeting() if roll > 0.85 else random.choice(pool), 6000)
+            pool = HUNGRY_LINES if self.stats_for(pet).food < 25 else pet.spec.facts if pet.spec.home or roll < 0.5 else GENERIC_CHATTER
+            pet.say(greeting() if roll > 0.85 and not pet.spec.home else random.choice(pool), 6000)
 
     def _check_wellness(self, now):
         if not self.flag("wellness"):
@@ -276,7 +293,9 @@ class App:
             return self.react(pet, f"{pet.spec.word} Hi! Thanks for having me over!", 3500, hop=1.2)
         self.stats_for(pet).add(happy=2)
         now = datetime.now()
-        head = [("title", f"{pet.spec.word}  It's {fmt_clock(now)}"), ("text", f"{now:%A, %d %B}")]
+        clock = f"It's {fmt_clock(now)}"
+        head = [random.choice(pet.spec.clicked), ("title", clock)] if pet.spec.clicked else [("title", f"{pet.spec.word}  {clock}")]
+        head.append(("text", f"{now:%A, %d %B}"))
         if self.focus:
             left = max(0, int(self.focus["until"] - time.time()))
             phase = "Focus" if self.focus["phase"] == "focus" else "Break"
@@ -345,9 +364,81 @@ class App:
             return
         if self.friend and self.friend.key == key:
             self.end_playdate()
+        if self.treat:
+            self.treat.destroy()
+            self.treat = self.pet.treat = None
+        if self.show:
+            self.show.stop()
         self.pet.set_pet(key)
+        self._use_face()
         self.pet.finish_state()
         self.react(self.pet, f"{self.pet.spec.word} {self.pet.spec.name} reporting for duty!", hop=0)
+        self.save()
+
+    def _open_editor(self, **options):
+        try:
+            self.editor = CharacterEditor(self, self.character_saved, **options)
+        except BAD_IMAGE as e:
+            log_error(f"Could not open the character: {e!r}")
+            self.pet.say("Sorry, I couldn't open that picture. PNG, JPG, GIF and WebP work best.", 5000)
+
+    def _editor_open(self):
+        if self.editor and self.editor.exists():
+            self.editor.top.lift()
+            self.editor.top.focus_force()
+            return True
+        return False
+
+    def add_character(self):
+        self.touch()
+        if self.choosing or self._editor_open():
+            return
+        self.choosing = True
+        try:
+            chosen = pick_file(self.root, "Choose a picture of your character", ("png", "jpg", "jpeg", "gif", "webp"))
+        finally:
+            self.choosing = False
+        if chosen and not self._editor_open():
+            self.import_character(Path(chosen))
+
+    def import_character(self, path):
+        try:
+            picture = load_picture(path)
+        except BAD_IMAGE as e:
+            log_error(f"Could not import {path.name}: {e!r}")
+            return self.pet.say("Sorry, I couldn't open that picture. Try a PNG, JPG, GIF or WebP up to 6000 pixels wide.", 6000)
+        self._open_editor(picture=picture, name=clean_stem(path))
+
+    def edit_character(self):
+        self.touch()
+        if self.pet.spec.home and not self._editor_open():
+            self._open_editor(spec=self.pet.spec)
+
+    def character_saved(self, spec, old=None):
+        if old:
+            self.sprites.forget(old)
+            PETS.pop(old.name, None)
+        PETS[spec.name] = spec
+        for pet in self.pets():
+            if old and pet.key == old.name:
+                pet.set_pet(spec.name)
+        self.pet_var.set(spec.name)
+        self.switch_pet()
+        self.react(self.rouse(), f"Hi! I'm {spec.name}. Click me or toss me around!", 5000, hop=1.0)
+        self.save()
+
+    def remove_character(self):
+        spec = self.pet.spec
+        if not spec.home or self._editor_open():
+            return
+        self.pet_var.set("Dalmatian")
+        self.switch_pet()
+        if self.friend and self.friend.key == spec.name:
+            self.playdate = None
+            self.remove_friend()
+        self.sprites.forget(spec)
+        PETS.pop(spec.name, None)
+        delete_character(spec)
         self.save()
 
     def set_size(self):
@@ -425,6 +516,12 @@ class App:
         if self.dialog and self.dialog.exists():
             return self.dialog.top.focus_force()
         self.dialog = ReminderDialog(self, self.pet.cx, self.pet.top, self.add_reminder)
+
+    def open_calendar(self):
+        self.touch()
+        if self.calendar and self.calendar.exists():
+            return self.calendar.reveal()
+        self.calendar = Calendar(self, self.pet.cx, self.pet.top)
 
     def add_reminder(self, text, minutes):
         if len(self.reminders) >= MAX_REMINDERS:

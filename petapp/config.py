@@ -15,7 +15,9 @@ TIMED_STATES = ("action", "alert", "eat", "fall", "drag")
 
 DATA_DIR = Path(os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / APP_NAME
 SETTINGS_FILE, LOG_FILE = DATA_DIR / "settings.json", DATA_DIR / "error.log"
-MAX_SETTINGS_BYTES, MAX_LOG_BYTES, MAX_REMINDERS, MAX_REMINDER_TEXT = 256 * 1024, 512 * 1024, 50, 200
+MAX_SETTINGS_BYTES, MAX_LOG_BYTES, MAX_REMINDERS, MAX_REMINDER_TEXT = 1024 * 1024, 512 * 1024, 50, 200
+MAX_CHARACTERS, MAX_NAME, MAX_LINES, MAX_LINE = 20, 24, 30, 120
+MAX_NOTES, MAX_NOTE_TEXT = 30, 2000
 
 GENERIC_CHATTER = ("Don't forget to blink!", "You're doing great today.", "Psst... right-click me for tricks.",
                    "Move your mouse back and forth over me for scritches!", "Try tossing me! Drag fast and let go.",
@@ -40,10 +42,17 @@ class PetSpec:
     crumb: str = None
     swims: bool = False
     flies: bool = False
+    home: Path = None
+    voice: str = None
+    clicked: tuple = ()
 
     @property
     def folder(self):
         return self.name.lower().replace(" ", "_")
+
+    @property
+    def art(self):
+        return self.home or resource_path("assets") / self.folder
 
 
 PETS = {spec.name: spec for spec in (

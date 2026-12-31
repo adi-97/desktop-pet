@@ -16,13 +16,13 @@ def strip_count(image):
     return count if 1 <= count <= MAX_FRAMES and image.width % count == 0 else 1
 
 
-def open_image(path):
-    if path.stat().st_size > MAX_FILE_BYTES:
-        raise OSError(f"{path.name} is larger than {MAX_FILE_BYTES} bytes")
-    image = Image.open(path, formats=("PNG", "GIF"))
-    if max(image.width // strip_count(image), image.height) > MAX_SIDE:
+def open_image(path, formats=("PNG", "GIF"), max_side=MAX_SIDE, max_bytes=MAX_FILE_BYTES):
+    if path.stat().st_size > max_bytes:
+        raise OSError(f"{path.name} is larger than {max_bytes} bytes")
+    image = Image.open(path, formats=formats)
+    if max(image.width // strip_count(image), image.height) > max_side:
         image.close()
-        raise OSError(f"{path.name} has frames larger than {MAX_SIDE}px")
+        raise OSError(f"{path.name} has frames larger than {max_side}px")
     return image
 
 
@@ -89,7 +89,13 @@ class SpriteLibrary:
         return self._cache[key]
 
     def pet(self, spec, size):
-        return self._cached((spec.folder, size), lambda: self._load_pet(spec.folder, self.pixels(size)))
+        return self._cached((spec.art, size), lambda: self._load_pet(spec.art, self.pixels(size)))
+
+    def forget(self, spec):
+        for key in [k for k in self._cache if k[0] == spec.art]:
+            for sides in self._cache.pop(key).frames.values():
+                for frame in sides[1] + sides[-1]:
+                    frame.free()
 
     def strip(self, name, size, fraction):
         def build():
@@ -101,8 +107,7 @@ class SpriteLibrary:
     def image(self, name, size, fraction):
         return self.strip(name, size, fraction)[0]
 
-    def _load_pet(self, folder_name, target):
-        folder = resource_path("assets") / folder_name
+    def _load_pet(self, folder, target):
         raw = {state: read_frames(folder, state) for state in ("idle",) + tuple(FALLBACK)}
         for state, fallback in FALLBACK.items():
             raw[state] = raw[state] or raw[fallback]
