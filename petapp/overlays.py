@@ -1,7 +1,6 @@
 import math
 import time
 import tkinter as tk
-from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -210,59 +209,3 @@ class Treat:
 
     def destroy(self):
         self.window.destroy()
-
-
-class ReminderDialog:
-    def __init__(self, app, anchor_x, anchor_y, on_submit):
-        self.on_submit, top = on_submit, tk.Toplevel(app.root)
-        self.top = top
-        top.withdraw()
-        top.title("Set a reminder")
-        top.attributes("-toolwindow", True, "-topmost", True)
-        top.resizable(False, False)
-        frame = ttk.Frame(top, padding=14)
-        frame.pack(fill="both", expand=True)
-        self.text_var, self.minutes_var = tk.StringVar(), tk.StringVar(value="10")
-        ttk.Label(frame, text="What should I remind you to do?").grid(row=0, column=0, columnspan=6, sticky="w")
-        entry = ttk.Entry(frame, textvariable=self.text_var, width=38)
-        entry.grid(row=1, column=0, columnspan=6, sticky="we", pady=(4, 10))
-        ttk.Label(frame, text="In how many minutes?").grid(row=2, column=0, columnspan=6, sticky="w")
-        ttk.Entry(frame, textvariable=self.minutes_var, width=8).grid(row=3, column=0, sticky="w", pady=(4, 0))
-        for i, minutes in enumerate((5, 15, 30, 60), start=1):
-            ttk.Button(frame, text=str(minutes), width=4, command=lambda m=minutes: self.minutes_var.set(str(m))
-                       ).grid(row=3, column=i, padx=(4, 0), pady=(4, 0))
-        self.error = ttk.Label(frame, text="", foreground="#c0392b")
-        self.error.grid(row=4, column=0, columnspan=6, sticky="w", pady=(6, 0))
-        buttons = ttk.Frame(frame)
-        buttons.grid(row=5, column=0, columnspan=6, sticky="e", pady=(6, 0))
-        ttk.Button(buttons, text="Cancel", command=top.destroy).pack(side="right")
-        ttk.Button(buttons, text="Remind me", command=self.submit).pack(side="right", padx=(0, 6))
-        top.bind("<Return>", lambda e: self.submit())
-        top.bind("<Escape>", lambda e: top.destroy())
-        top.update_idletasks()
-        w, h, area = top.winfo_reqwidth(), top.winfo_reqheight(), app.work_area_at(anchor_x, anchor_y)
-        top.geometry(f"+{clamp(int(anchor_x - w / 2), area.left, area.right - w)}+{clamp(int(anchor_y - h - 30), area.top, area.bottom - h)}")
-        top.deiconify()
-        top.focus_force()
-        entry.focus_set()
-
-    def exists(self):
-        try:
-            return bool(self.top.winfo_exists())
-        except tk.TclError:
-            return False
-
-    def submit(self):
-        text = self.text_var.get().strip()
-        try:
-            minutes = float(self.minutes_var.get().strip().replace(",", "."))
-        except ValueError:
-            minutes = -1
-        if not text or not 0 < minutes <= 7 * 24 * 60:
-            return self.error.configure(text="Please type something for me to remember." if not text
-                                        else "Minutes must be a number between 0.1 and 10080.")
-        self.top.destroy()
-        self.on_submit(text, minutes)
-
-    def close(self):
-        self.top.destroy()

@@ -19,7 +19,7 @@ class SoundPlayer:
     enabled = True
 
     def play(self, spec, times=1, kind="sound"):
-        clips = sorted((config.resource_path("assets") / spec.folder).glob(f"{kind}*.wav"))
+        clips = sorted((config.resource_path("assets") / (spec.voice or spec.folder)).glob(f"{kind}*.wav"))
         if self.enabled and clips:
             play_sound(random.choice(clips))
 

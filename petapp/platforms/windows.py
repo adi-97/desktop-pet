@@ -6,16 +6,18 @@ import winreg
 import winsound
 from ctypes import c_long, c_uint, c_void_p, wintypes
 from pathlib import Path
+from tkinter import filedialog
 
 from ..config import APP_NAME
 from ..util import Rect
 
 __all__ = ["Rect", "Bitmap", "STARTUP_LABEL", "ui_font", "work_area_at", "enable_dpi_awareness", "toplevel_options",
            "make_layered", "update_layered", "play_sound", "already_running", "message_box", "is_startup_enabled",
-           "set_startup"]
+           "set_startup", "prefers_dark", "style_window", "capture_popup", "pick_file"]
 
 STARTUP_LABEL = "Start with Windows"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+THEME_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 
 
 def _windows_path(getter):
@@ -98,6 +100,34 @@ def update_layered(hwnd, bitmap, alpha=255):
     gdi32.SelectObject(memory, previous)
     gdi32.DeleteDC(memory)
     user32.ReleaseDC(None, screen)
+
+
+def prefers_dark():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, THEME_KEY) as key:
+            return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 0
+    except OSError:
+        return False
+
+
+def style_window(win, background, text, dark):
+    hwnd = int(win.wm_frame(), 16)
+    try:
+        dwm = system_dll("dwmapi.dll")
+        for attribute, value in ((20, int(dark)), (35, background[0] | background[1] << 8 | background[2] << 16),
+                                 (36, text[0] | text[1] << 8 | text[2] << 16)):
+            dwm.DwmSetWindowAttribute(c_void_p(hwnd), attribute, ctypes.byref(c_uint(value)), 4)
+    except (AttributeError, OSError):
+        pass
+
+
+def capture_popup(win, close):
+    win.focus_force()
+    win.bind("<FocusOut>", lambda e: close())
+
+
+def pick_file(root, title, extensions):
+    return filedialog.askopenfilename(parent=root, title=title, filetypes=[("Pictures", " ".join(f"*.{e}" for e in extensions))])
 
 
 def play_sound(path):

@@ -26,13 +26,14 @@ To run it without a console window, use `pythonw desktop_pet.py`.
 packaging\windows\build.bat
 ```
 
-This installs the pinned dependencies and runs PyInstaller. It creates `dist\DesktopPet.exe`, about 24 MB, with no console window. The temporary `build\` folder is deleted afterwards.
+This installs the pinned dependencies and runs PyInstaller. It creates `dist\DesktopPet.exe`, about 30 MB, with no console window. The temporary `build\` folder is deleted afterwards.
 
 ## Where things are kept
 
 | What | Where |
 |---|---|
-| Settings, stats, pending reminders | `%APPDATA%\DesktopPet\settings.json` |
+| Settings, stats, reminders, sticky notes | `%APPDATA%\DesktopPet\settings.json` |
+| Your own characters | `%APPDATA%\DesktopPet\characters\` |
 | Error log | `%APPDATA%\DesktopPet\error.log` |
 | Start with Windows | a `DesktopPet` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
 
